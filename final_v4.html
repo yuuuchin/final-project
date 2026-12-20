@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>期末歐趴＆生活費求生儀表板</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #f4f3ef;
+      color: #3d4043;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e6e4dd;
+      border-radius: 18px;
+      box-shadow: 0 3px 14px rgba(0,0,0,0.04);
+    }
+    .badge-safe { background-color: #e6f4ea; color: #1e6b3c; }
+    .badge-warn { background-color: #fef3c7; color: #92400e; }
+    .badge-danger { background-color: #fde8e8; color: #9b1c1c; }
+    .sim-btn { transition: transform 0.1s ease, background-color 0.15s ease; }
+    .sim-btn:active { transform: scale(0.95); }
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+    .shake { animation: shake 0.3s ease; }
+    .tab-active {
+      background-color: #5c7080;
+      color: #ffffff;
+    }
+    .tab-inactive {
+      background-color: #ffffff;
+      color: #4b5563;
+      border: 1px solid #e6e4dd;
+    }
+    .course-pill-checked {
+      background-color: #5c7080;
+      color: #ffffff;
+      border-color: #5c7080;
+    }
+  </style>
+</head>
+<body class="min-h-screen py-6 px-4 sm:px-6 lg:px-8">
+
+  <div class="max-w-6xl mx-auto space-y-5">
+    <!-- Top Banner -->
+    <header class="card p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-gradient-to-r from-[#ffffff] to-[#f8f7f4]">
+      <div class="space-y-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="dept-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#5c7080] text-white">臺科大工管碩</span>
+          <span id="survival-title" class="text-xs font-bold px-2.5 py-0.5 rounded-full badge-warn">計算中...</span>
+        </div>
+        <h1 class="text-2xl font-black text-[#2f3640] tracking-tight">期末歐趴＆生活費求生儀表板</h1>
+        <p id="survival-subtitle" class="text-sm text-[#6b7280]">即時精算各科及格門檻、死線倒數、月底吃土等級與碩士班畢業學分審查</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="toggleApiModal()" class="text-xs px-3 py-2 rounded-xl border border-[#d1d5db] bg-white hover:bg-[#f9fafb] text-[#4b5563] transition">
+          ⚙️ API (<span id="api-status-text">模擬模式</span>)
+        </button>
+        <button onclick="resetDemoData()" class="text-xs px-3 py-2 rounded-xl border border-[#d1d5db] bg-white hover:bg-[#f9fafb] text-[#4b5563] transition">
+          ↺ 重置範例
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <div class="flex flex-wrap gap-2">
+      <button id="tab-btn-survival" onclick="switchTab('survival')" class="px-5 py-2.5 rounded-xl text-sm font-bold transition tab-active">
+        🔥 期末求生戰（成績・死線・生活費）
+      </button>
+      <button id="tab-btn-grad" onclick="switchTab('grad')" class="px-5 py-2.5 rounded-xl text-sm font-bold transition tab-inactive">
+        🎓 畢業審查與下學期選課推估
+      </button>
+    </div>
+
+    <!-- ==================== TAB 1: SURVIVAL DASHBOARD ==================== -->
+    <div id="tab-survival" class="space-y-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Left: Grades Calculator -->
+        <section class="lg:col-span-7 card p-5 flex flex-col">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-lg font-bold text-[#2f3640]">📚 1. 各科防當雷達 ＆ 死線倒數</h2>
+              <p class="text-xs text-[#8c9199]">輸入權重、分數與報告／考試日期，自動追蹤最低及格分與剩餘天數</p>
+            </div>
+            <button onclick="addCourse()" class="text-xs font-medium px-3 py-1.5 rounded-lg bg-[#5c7080] text-white hover:bg-[#4a5b68] transition shrink-0">
+              + 新增課程
+            </button>
+          </div>
+          <div id="courses-container" class="space-y-3 overflow-y-auto pr-1"></div>
+        </section>
+
+        <!-- Right: Budget Countdown -->
+        <section class="lg:col-span-5 card p-5 flex flex-col justify-between gap-4">
+          <div class="space-y-4">
+            <div>
+              <h2 class="text-lg font-bold text-[#2f3640]">💸 2. 月底吃土倒數器</h2>
+              <p class="text-xs text-[#8c9199]">看看你的錢包還能撐過幾天</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-[#6b7280] mb-1">目前餘額 (NT$)</label>
+                <input id="budget-balance" type="number" min="0" value="6500" oninput="updateAll()"
+                  class="w-full px-3 py-2 text-sm font-medium border border-[#d1d5db] rounded-xl focus:outline-none focus:border-[#5c7080]" />
+              </div>
+              <div>
+                <label class="block text-xs text-[#6b7280] mb-1">距發錢還剩幾天</label>
+                <input id="budget-days" type="number" min="1" value="14" oninput="updateAll()"
+                  class="w-full px-3 py-2 text-sm font-medium border border-[#d1d5db] rounded-xl focus:outline-none focus:border-[#5c7080]" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-[#6b7280] mb-1">剩餘固定支出 (房租、電話費、月票等)</label>
+              <input id="budget-fixed" type="number" min="0" value="1800" oninput="updateAll()"
+                class="w-full px-3 py-2 text-sm font-medium border border-[#d1d5db] rounded-xl focus:outline-none focus:border-[#5c7080]" />
+            </div>
+            <div id="budget-box" class="p-4 rounded-2xl bg-[#f8f7f4] border border-[#e6e4dd] space-y-2.5">
+              <div class="flex justify-between items-center text-xs text-[#6b7280]">
+                <span>自由可支配總額</span>
+                <span id="budget-disposable" class="font-bold text-[#2f3640]">NT$ 4,700</span>
+              </div>
+              <div class="flex justify-between items-baseline">
+                <span class="text-sm font-medium text-[#4b5563]">今日生存預算</span>
+                <span id="budget-daily" class="text-3xl font-black text-[#5c7080]">NT$ 336</span>
+              </div>
+              <div class="w-full bg-[#e5e3dc] h-2 rounded-full overflow-hidden">
+                <div id="budget-bar" class="h-full bg-[#5c7080] transition-all duration-300" style="width: 65%"></div>
+              </div>
+              <div class="pt-1 flex items-center justify-between gap-2">
+                <span id="budget-menu" class="text-xs text-[#4b5563]">🍱 便當加點飲料也還行</span>
+                <span id="budget-status" class="text-[11px] font-bold px-2.5 py-0.5 rounded-full badge-safe shrink-0">寬裕安全</span>
+              </div>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-[#fcfbf9] border border-[#e6e4dd] space-y-2">
+              <div class="text-xs font-bold text-[#4b5563]">📅 最近死線雷達</div>
+              <div id="deadline-list" class="space-y-1.5 text-xs text-[#4b5563]"></div>
+            </div>
+            <div class="space-y-2">
+              <span class="text-xs font-bold text-[#4b5563]">⚡ What-If 模擬：點一下看看後果</span>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="simulateSpend(-65, '買了一杯手搖飲')" class="sim-btn text-xs py-2 px-2.5 rounded-xl border border-[#e6e4dd] bg-[#fcfbf9] hover:bg-[#f2efe9] text-left">
+                  🧋 手搖飲 <span class="text-red-600 font-bold float-right">-$65</span>
+                </button>
+                <button onclick="simulateSpend(-180, '怒吃一份宵夜鹹酥雞')" class="sim-btn text-xs py-2 px-2.5 rounded-xl border border-[#e6e4dd] bg-[#fcfbf9] hover:bg-[#f2efe9] text-left">
+                  🍗 鹹酥雞 <span class="text-red-600 font-bold float-right">-$180</span>
+                </button>
+                <button onclick="simulateSpend(-800, '答應去系上聚餐')" class="sim-btn text-xs py-2 px-2.5 rounded-xl border border-[#e6e4dd] bg-[#fcfbf9] hover:bg-[#f2efe9] text-left">
+                  🍻 系上聚餐 <span class="text-red-600 font-bold float-right">-$800</span>
+                </button>
+                <button onclick="simulateSpend(1200, '臨時接了一場打工')" class="sim-btn text-xs py-2 px-2.5 rounded-xl border border-[#e6e4dd] bg-[#f4f8f5] hover:bg-[#e7f1ea] text-left">
+                  💼 臨時打工 <span class="text-green-700 font-bold float-right">+$1,200</span>
+                </button>
+              </div>
+              <p id="sim-log" class="text-[11px] text-[#6b7280] min-h-[16px]"></p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- AI Survival Coach -->
+      <section class="card p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-[#2f3640]">🤖 3. AI 生存教練</h2>
+            <p class="text-xs text-[#6b7280]">會讀取你上面的分數、報告／考試日期、錢包餘額與畢業審查狀態</p>
+          </div>
+          <div class="flex items-center gap-1.5 bg-[#f4f3ef] p-1 rounded-xl self-start">
+            <button id="persona-toxic" onclick="setPersona('toxic')" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-white text-[#2f3640] shadow-sm transition">
+              🔥 毒舌學長姊
+            </button>
+            <button id="persona-warm" onclick="setPersona('warm')" class="text-xs font-medium px-3 py-1.5 rounded-lg text-[#6b7280] hover:text-[#2f3640] transition">
+              ☕ 溫暖系教授
+            </button>
+          </div>
+        </div>
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <input id="user-situation" type="text" placeholder="跟我說實話，你今天又花了什麼錢，或哪一科還沒唸？"
+            class="flex-1 px-4 py-2.5 text-sm border border-[#d1d5db] rounded-xl focus:outline-none focus:border-[#5c7080]" />
+          <button id="btn-ask-ai" onclick="askAICoach()" class="px-5 py-2.5 rounded-xl bg-[#5c7080] text-white text-sm font-bold hover:bg-[#4a5b68] transition shrink-0">
+            開診！給我建議
+          </button>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button onclick="fillPrompt('這週末要去聚餐花 800，但我的課程報告快到了，該去嗎？')" class="text-[11px] px-2.5 py-1 rounded-full bg-[#f4f3ef] hover:bg-[#e5e3dc] text-[#4b5563]">
+            「聚餐 vs 報告」
+          </button>
+          <button onclick="fillPrompt('幫我根據報告和考試日期，排最不痛苦的救分順序')" class="text-[11px] px-2.5 py-1 rounded-full bg-[#f4f3ef] hover:bg-[#e5e3dc] text-[#4b5563]">
+            「死線救命排程」
+          </button>
+        </div>
+        <div id="ai-response-area" class="hidden pt-4 border-t border-[#e6e4dd] space-y-4">
+          <div class="p-4 rounded-2xl bg-[#f8f7f4] border border-[#e6e4dd] space-y-2">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <span id="res-persona-label" class="text-xs font-bold text-[#5c7080]">🔥 毒舌學長姊的診斷</span>
+              <span id="res-priority" class="text-xs font-bold px-2.5 py-0.5 rounded-full badge-danger">頭號關注：-</span>
+            </div>
+            <p id="res-summary" class="text-sm font-medium text-[#2f3640] leading-relaxed">-</p>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="p-4 rounded-2xl bg-white border border-[#e6e4dd]">
+              <div class="text-xs font-bold text-[#5c7080] mb-1.5">🍚 錢包生存指引</div>
+              <p id="res-budget" class="text-sm text-[#4b5563] leading-relaxed">-</p>
+            </div>
+            <div class="p-4 rounded-2xl bg-white border border-[#e6e4dd]">
+              <div class="text-xs font-bold text-[#5c7080] mb-1.5">✅ 接下來 48 小時行動</div>
+              <ul id="res-actions" class="text-sm text-[#4b5563] space-y-1.5 list-disc list-inside"></ul>
+            </div>
+          </div>
+          <details class="rounded-xl border border-[#e6e4dd] bg-[#f9fafb]">
+            <summary class="px-4 py-2 text-xs font-medium text-[#6b7280] cursor-pointer select-none hover:text-[#2f3640]">
+              查看 AI 回傳的原始 JSON 格式（課堂展演用）
+            </summary>
+            <pre id="res-json" class="px-4 pb-3 pt-1 text-xs text-[#374151] overflow-x-auto font-mono"></pre>
+          </details>
+        </div>
+      </section>
+    </div>
+
+    <!-- ==================== TAB 2: GRADUATION AUDIT ==================== -->
+    <div id="tab-grad" class="hidden space-y-5">
+      <!-- Multi-Department / Upload PDF or Image Panel -->
+      <section class="card p-5 bg-gradient-to-r from-[#f8f7f4] to-[#ffffff] space-y-3">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-[#2f3640]">📂 套用其他系所畢業門檻（上傳 PDF / 圖片自動解析）</h2>
+            <p class="text-xs text-[#6b7280]">目前使用：<strong id="current-dept-name" class="text-[#5c7080]">臺科大工管碩（預設）</strong>。其他系所同學可上傳畢業規定 PDF 或截圖，AI 會自動替換門檻與課表！</p>
+          </div>
+          <button onclick="resetToDefaultDept()" class="text-xs px-3 py-1.5 rounded-lg border border-[#d1d5db] bg-white hover:bg-[#f2efe9] text-[#4b5563] shrink-0">
+            ↺ 切回臺科大工管碩
+          </button>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          <input id="grad-file-input" type="file" accept=".pdf,image/*"
+            class="flex-1 text-xs text-[#4b5563] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#e6e4dd] file:text-[#2f3640] hover:file:bg-[#d8d5cc] border border-dashed border-[#c5c2b8] rounded-xl p-1.5 bg-white" />
+          <button id="btn-parse-grad" onclick="parseGradFile()"
+            class="px-5 py-2.5 rounded-xl bg-[#5c7080] text-white text-xs font-bold hover:bg-[#4a5b68] transition shrink-0">
+            ✨ 上傳並 AI 解析套用
+          </button>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8c9199]">
+          <span>* 需先點擊右上角「⚙️ API」填入 Gemini API Key 才能讀取 PDF 或圖片內容。建議單檔 10MB 以內。</span>
+          <span id="parse-status" class="font-bold text-[#5c7080]"></span>
+        </div>
+      </section>
+
+      <!-- Audit Summary KPI Cards -->
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="card p-4 space-y-1.5">
+          <div id="grad-credits-label" class="text-xs text-[#6b7280]">總學分進度（門檻 36 學分）</div>
+          <div class="flex items-baseline gap-1.5">
+            <span id="grad-credits" class="text-2xl font-black text-[#2f3640]">0</span>
+            <span id="grad-credits-target" class="text-xs text-[#8c9199]">/ 36 學分</span>
+          </div>
+          <div class="w-full h-1.5 bg-[#e5e3dc] rounded-full overflow-hidden">
+            <div id="grad-credits-bar" class="h-full bg-[#5c7080] transition-all" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="card p-4 space-y-1.5">
+          <div id="grad-courses-label" class="text-xs text-[#6b7280]">專業課程總數（門檻 8 科）</div>
+          <div class="flex items-baseline gap-1.5">
+            <span id="grad-course-count" class="text-2xl font-black text-[#2f3640]">0</span>
+            <span id="grad-courses-target" class="text-xs text-[#8c9199]">/ 8 科</span>
+          </div>
+          <div class="w-full h-1.5 bg-[#e5e3dc] rounded-full overflow-hidden">
+            <div id="grad-course-bar" class="h-full bg-[#5c7080] transition-all" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="card p-4 space-y-1.5">
+          <div class="text-xs text-[#6b7280]">領域門檻狀態</div>
+          <div id="grad-field-status" class="text-sm font-bold text-amber-700">尚未達標</div>
+          <div id="grad-field-detail" class="text-[11px] text-[#6b7280]">請勾選已修或修習中課程</div>
+        </div>
+        <div class="card p-4 space-y-1.5">
+          <div class="text-xs text-[#6b7280]">額外外系／其他已修學分</div>
+          <div class="flex items-center gap-2">
+            <input id="grad-extra-credits" type="number" min="0" value="0" oninput="updateGradAudit()"
+              class="w-20 px-2.5 py-1 text-sm font-bold border border-[#d1d5db] rounded-lg focus:outline-none focus:border-[#5c7080]" />
+            <span class="text-xs text-[#6b7280]">學分</span>
+          </div>
+          <div class="text-[11px] text-[#8c9199]">計入總學分，不計入領域科數</div>
+        </div>
+      </section>
+
+      <!-- Domain Progress + Mandatory Checkboxes -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <section class="lg:col-span-7 card p-5 space-y-3">
+          <h2 class="text-base font-bold text-[#2f3640]">📊 專業領域進度（跨領域課程會自動雙算）</h2>
+          <div id="domain-progress-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+        </section>
+
+        <section class="lg:col-span-5 card p-5 space-y-2.5">
+          <h2 class="text-base font-bold text-[#2f3640]">✅ 其他必修與畢業檢核</h2>
+          <div id="mandatory-checklist" class="space-y-2 text-xs text-[#3d4043]"></div>
+        </section>
+      </div>
+
+      <!-- Recommendation Box -->
+      <section class="card p-5 bg-gradient-to-r from-[#f8f7f4] to-[#ffffff] space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold text-[#2f3640]">💡 下學期選課優先推估</h2>
+            <p id="rec-subtitle" class="text-xs text-[#6b7280]">系統會依據你目前最接近達標的領域與缺口，自動推薦課程</p>
+          </div>
+          <span id="rec-badge" class="text-xs font-bold px-3 py-1 rounded-full badge-warn">尚缺 36 學分</span>
+        </div>
+        <div id="rec-courses" class="flex flex-wrap gap-2"></div>
+      </section>
+
+      <!-- Course Catalog Selector -->
+      <section class="card p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-[#2f3640]">🗂️ 勾選你「已修完 / 這學期正在修」的專業課程</h2>
+            <p id="catalog-source-text" class="text-xs text-[#8c9199]">資料來源：114-2 臺科大工管系碩士班四大領域課表，每科預設以 3 學分計算</p>
+          </div>
+          <input id="course-search" type="text" placeholder="搜尋課碼或課名..." oninput="renderCatalog()"
+            class="px-3 py-2 text-xs border border-[#d1d5db] rounded-xl focus:outline-none focus:border-[#5c7080] w-full md:w-64" />
+        </div>
+
+        <div class="flex flex-wrap gap-1.5" id="catalog-filter-btns"></div>
+        <div id="catalog-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[460px] overflow-y-auto pr-1"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- API Modal -->
+  <div id="api-modal" class="hidden fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+      <h3 class="text-lg font-bold text-[#2f3640]">Gemini API 設定</h3>
+      <p class="text-xs text-[#6b7280] leading-relaxed">
+        填入 API Key 即可使用「AI 生存教練真實診斷」與「上傳 PDF／圖片自動解析他系畢業門檻」功能；留空則使用內建模擬模式。
+      </p>
+      <input id="api-key-input" type="password" placeholder="貼上 AIzaSy... 開頭的 API Key"
+        class="w-full px-3 py-2 text-sm border border-[#d1d5db] rounded-lg focus:outline-none focus:border-[#5c7080]" />
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="toggleApiModal()" class="px-4 py-2 text-xs rounded-lg border border-[#d1d5db] text-[#4b5563]">取消</button>
+        <button onclick="saveApiKey()" class="px-4 py-2 text-xs rounded-lg bg-[#5c7080] text-white">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== DEFAULT NTUST IM MASTER CONFIG ====================
+    function buildDefaultDeptConfig() {
+      const domainMeta = {
+        PM: { name: '生產管理', req: 4 },
+        OR: { name: '作業研究', req: 4 },
+        HF: { name: '人因工程', req: 3 },
+        DS: { name: '資料科學/資科', req: 4 }
+      };
+      const raw = {
+        PM: [
+          ['IM5209','管理學方法論'],['IM5300','高等生產管理'],['IM5311','企業永續管理'],['IM5401','生產管理專題'],
+          ['IM5402','實驗計劃'],['IM5407','高等物料管理'],['IM5410','精實生產與管理'],['IM5411','製程能力分析'],
+          ['IM5412','六標準差'],['IM5605','系統模擬'],['IM5711','服務管理'],['IM5801','半導體製造與管理'],
+          ['IM5802','供應鏈管理'],['IM5804','商業物流與供應鏈最佳化'],['IM5805','智慧製造實務'],['IM5806','智慧營運與管理'],
+          ['IM5807','半導體智慧製造技術與應用'],['IM5901','企業流程再造'],['IM5903','企業資源規劃'],['IM5906','科技與法律'],
+          ['IM5907','專利分析與佈局'],['IM5908','技術移轉與授權'],['IM6109','品質工程'],['IM6200','全面品質管理'],
+          ['IM6210','企業模型構建與分析'],['IM6302','物流中心管理'],['IM6307','生產管理系統'],['IM6406','品質管制系統'],
+          ['IM6407','排程理論'],['IM6410','生產系統設計'],['IM6516','績效評估'],['IM6517','機器學習'],
+          ['IM6603','企業預測'],['IM6613','專案管理'],['IM7005','存貨管理系統及其應用'],['IM7402','存貨理論'],
+          ['IM7800','製造策略'],['IM9002','全球運籌管理'],['IM9003','品質管制方法']
+        ],
+        OR: [
+          ['IM5100','線性模式'],['IM5101','線性規劃'],['IM5102','非線性規劃'],['IM5108','計量管理'],
+          ['IM5109','柔性計算'],['IM5110','通用啟發式演算法'],['IM5402','實驗計劃'],['IM5507','決策支援系統'],
+          ['IM5508','決策分析'],['IM5605','系統模擬'],['IM5609','數值計算'],['IM5706','管理決策'],
+          ['IM5804','商業物流與供應鏈最佳化'],['IM6101','數學規劃'],['IM6102','等候理論'],['IM6104','迴歸分析'],
+          ['IM6106','馬可夫決策過程'],['IM6107','多變量分析'],['IM6108','網路分析'],['IM6110','時間序列分析與預測'],
+          ['IM6306','可靠度工程'],['IM6311','網路可靠度'],['IM6407','排程理論'],['IM6409','可靠度分析'],
+          ['IM6513','組合最佳化'],['IM6514','最佳化模型及應用'],['IM6705','圖論'],['IM7003','模糊數學'],
+          ['IM7101','動態規劃'],['IM7102','隨機過程'],['IM7103','應用機率模型'],['IM7104','隨機模型']
+        ],
+        HF: [
+          ['IM5113','使用性分析'],['IM5402','實驗計劃'],['IM5701','生物力學'],['IM5710','工業衛生'],
+          ['IM5712','工業安全'],['IM5713','人為決策模式與應用'],['IM6205','組織人因工程'],['IM6408','人機系統應用'],
+          ['IM6602','產品設計與開發'],['IM6614','風險管理與系統安全'],['IM6809','人因工程與設計'],['IM7301','人因工程心理基礎'],
+          ['IM7303','人因工程生理基礎'],['IM7309','應用人因工程']
+        ],
+        DS: [
+          ['IM5110','通用啟發式演算法'],['IM5112','人工智慧技術與商業應用'],['IM5211','巨量資料分析及應用'],['IM5212','程式設計'],
+          ['IM5213','資料科學'],['IM5500','軟體工程'],['IM5501','系統分析'],['IM5502','生管資訊系統專題'],
+          ['IM5507','決策支援系統'],['IM5605','系統模擬'],['IM5609','數值計算'],['IM5803','資料探勘應用'],
+          ['IM5805','智慧製造實務'],['IM5806','智慧營運與管理'],['IM5902','電子化企業管理'],['IM6210','企業模型構建與分析'],
+          ['IM6211','資訊科技與管理'],['IM6212','知識管理'],['IM6308','製造資訊處理'],['IM6310','智慧型製造系統'],
+          ['IM6313','區塊鏈理論與實務'],['IM6411','系統動態學'],['IM6506','電腦輔助設計'],['IM6507','人工智慧'],
+          ['IM6511','類神經網路'],['IM6512','特徵辨識'],['IM6517','機器學習'],['IM6602','產品設計與開發'],
+          ['IM6603','企業預測']
+        ]
+      };
+      const map = new Map();
+      Object.entries(raw).forEach(([domain, list]) => {
+        list.forEach(([code, name]) => {
+          if (!map.has(code)) map.set(code, { code, name, domains: [domain], credits: 3 });
+          else {
+            const item = map.get(code);
+            if (!item.domains.includes(domain)) item.domains.push(domain);
+          }
+        });
+      });
+      return {
+        deptName: '臺科大工管碩',
+        sourceText: '資料來源：114-2 臺科大工管系碩士班四大領域課表（2025/10/13 更新）',
+        totalCreditsReq: 36,
+        totalCoursesReq: 8,
+        domains: domainMeta,
+        mandatoryItems: [
+          { id: 'sem1', label: 'IM6206 工業管理書報研討(一)（0 學分）', checked: false },
+          { id: 'sem2', label: 'IM6301 工業管理書報研討(二)（0 學分）', checked: false },
+          { id: 'ethics', label: 'TC5001 學術研究倫理（0 學分，口試前須通過）', checked: false },
+          { id: 'eng', label: '英文 4 學分（或英檢中級複試以上免修）', checked: false },
+          { id: 'basic-pm', label: '已修畢生管／作管基本專業課程（大學部修過可勾）', checked: true }
+        ],
+        catalog: Array.from(map.values()).sort((a, b) => a.code.localeCompare(b.code))
+      };
+    }
+
+    // ==================== STATE & LOCALSTORAGE ====================
+    const STORAGE_KEY = 'survival_dashboard_v2';
+    let deptConfig = buildDefaultDeptConfig();
+    let selectedCodes = new Set(['IM5802', 'IM5804', 'IM6517', 'IM6101']);
+    let catalogFilter = 'ALL';
+    let geminiApiKey = '';
+    let currentPersona = 'toxic';
+
+    function addDaysFromToday(days) {
+      const d = new Date();
+      d.setDate(d.getDate() + days);
+      return d.toISOString().split('T')[0];
+    }
+
+    function getDefaultCourses() {
+      return [
+        { id: 1, name: '供應鏈管理', quizW: 20, quizS: 72, hwW: 30, hwS: 85, midW: 20, midS: 68, finalW: 30, reportDate: addDaysFromToday(5), examDate: addDaysFromToday(15) },
+        { id: 2, name: '商業物流最佳化', quizW: 20, quizS: 55, hwW: 30, hwS: 78, midW: 20, midS: 52, finalW: 30, reportDate: addDaysFromToday(3), examDate: addDaysFromToday(12) },
+        { id: 3, name: '機器學習', quizW: 15, quizS: 68, hwW: 35, hwS: 88, midW: 20, midS: 60, finalW: 30, reportDate: addDaysFromToday(8), examDate: '' }
+      ];
+    }
+
+    let courses = getDefaultCourses();
+
+    function saveState() {
+      try {
+        const data = {
+          deptConfig,
+          selectedCodes: Array.from(selectedCodes),
+          courses,
+          extraCredits: Number(document.getElementById('grad-extra-credits').value) || 0,
+          budgetBalance: document.getElementById('budget-balance').value,
+          budgetDays: document.getElementById('budget-days').value,
+          budgetFixed: document.getElementById('budget-fixed').value
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (data.deptConfig && data.deptConfig.catalog) deptConfig = data.deptConfig;
+        if (Array.isArray(data.selectedCodes)) selectedCodes = new Set(data.selectedCodes);
+        if (Array.isArray(data.courses) && data.courses.length) courses = data.courses;
+        if (data.extraCredits !== undefined) document.getElementById('grad-extra-credits').value = data.extraCredits;
+        if (data.budgetBalance !== undefined) document.getElementById('budget-balance').value = data.budgetBalance;
+        if (data.budgetDays !== undefined) document.getElementById('budget-days').value = data.budgetDays;
+        if (data.budgetFixed !== undefined) document.getElementById('budget-fixed').value = data.budgetFixed;
+      } catch (e) {}
+    }
+
+    // ==================== MULTIMODAL FILE PARSING (PDF / IMAGE) ====================
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function parseGradFile() {
+      const fileInput = document.getElementById('grad-file-input');
+      const statusEl = document.getElementById('parse-status');
+      const btn = document.getElementById('btn-parse-grad');
+
+      if (!fileInput.files || !fileInput.files[0]) {
+        alert('請先選擇一份畢業門檻 PDF 或圖片檔！');
+        return;
+      }
+      if (!geminiApiKey) {
+        alert('請先點擊右上角「⚙️ API」填入你的 Gemini API Key，才能啟用 PDF／圖片自動解析功能！');
+        toggleApiModal();
+        return;
+      }
+
+      const file = fileInput.files[0];
+      btn.disabled = true;
+      btn.textContent = '解析中...';
+      statusEl.textContent = `正在讀取 ${file.name}...`;
+
+      try {
+        const base64Data = await fileToBase64(file);
+        const prompt = `請仔細分析這份畢業門檻與課表文件（PDF 或圖片），並嚴格只回傳合法的 JSON 物件（不要包含任何 Markdown 標記、註解或其他說明文字），格式如下：
+{
+  "deptName": "學校或系所名稱（例如：臺科大資工所）",
+  "totalCreditsReq": 30,
+  "totalCoursesReq": 6,
+  "domains": {
+    "D1": { "name": "領域名稱1", "req": 3 },
+    "D2": { "name": "領域名稱2", "req": 3 }
+  },
+  "mandatoryItems": [
+    "書報研討(一)（0學分）",
+    "學術研究倫理"
+  ],
+  "catalog": [
+    { "code": "CS5001", "name": "演算法", "domains": ["D1"], "credits": 3 }
+  ]
+}
+規則：
+1. 若文件沒有明訂專業領域分類，請建立一個 { "CORE": { "name": "專業必修/選修", "req": 4 } }，並將課程都歸類在 CORE。
+2. 若課程沒有課碼，請自動編號如 C001、C002。
+3. 學分數預設 3，若文件有明確標示則依文件填寫。`;
+
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${geminiApiKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: prompt },
+                { inlineData: { mimeType: file.type || 'application/pdf', data: base64Data } }
+              ]
+            }]
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.candidates || !data.candidates[0]) {
+          throw new Error(data.error?.message || 'API 回傳異常');
+        }
+
+        const rawText = data.candidates[0].content.parts[0].text.replace(/```json|```/g, '').trim();
+        const parsed = JSON.parse(rawText);
+
+        deptConfig = {
+          deptName: parsed.deptName || '自訂系所',
+          sourceText: `資料來源：使用者上傳檔案「${file.name}」（AI 自動解析）`,
+          totalCreditsReq: Number(parsed.totalCreditsReq) || 30,
+          totalCoursesReq: Number(parsed.totalCoursesReq) || 6,
+          domains: parsed.domains && Object.keys(parsed.domains).length ? parsed.domains : { CORE: { name: '專業課程', req: 4 } },
+          mandatoryItems: (parsed.mandatoryItems || []).map((label, i) => ({ id: `m_${i}`, label, checked: false })),
+          catalog: (parsed.catalog || []).map((c, i) => ({
+            code: c.code || `C${String(i + 1).padStart(3, '0')}`,
+            name: c.name || '未命名課程',
+            domains: Array.isArray(c.domains) && c.domains.length ? c.domains : [Object.keys(parsed.domains || { CORE: {} })[0]],
+            credits: Number(c.credits) || 3
+          }))
+        };
+
+        selectedCodes = new Set();
+        catalogFilter = 'ALL';
+        saveState();
+        renderMandatoryChecklist();
+        renderCatalogFilters();
+        renderCatalog();
+        updateGradAudit();
+        statusEl.textContent = `✓ 已成功套用「${deptConfig.deptName}」，共匯入 ${deptConfig.catalog.length} 門課程！`;
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = `✗ 解析失敗：${err.message}`;
+        alert(`解析失敗，請確認檔案格式與 API Key 是否正確。\n錯誤訊息：${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ 上傳並 AI 解析套用';
+      }
+    }
+
+    function resetToDefaultDept() {
+      deptConfig = buildDefaultDeptConfig();
+      selectedCodes = new Set(['IM5802', 'IM5804', 'IM6517', 'IM6101']);
+      catalogFilter = 'ALL';
+      document.getElementById('parse-status').textContent = '';
+      saveState();
+      renderMandatoryChecklist();
+      renderCatalogFilters();
+      renderCatalog();
+      updateGradAudit();
+    }
+
+    // ==================== GRADUATION AUDIT UI ====================
+    function switchTab(tab) {
+      const isSurvival = tab === 'survival';
+      document.getElementById('tab-survival').classList.toggle('hidden', !isSurvival);
+      document.getElementById('tab-grad').classList.toggle('hidden', isSurvival);
+      document.getElementById('tab-btn-survival').className = `px-5 py-2.5 rounded-xl text-sm font-bold transition ${isSurvival ? 'tab-active' : 'tab-inactive'}`;
+      document.getElementById('tab-btn-grad').className = `px-5 py-2.5 rounded-xl text-sm font-bold transition ${!isSurvival ? 'tab-active' : 'tab-inactive'}`;
+      if (!isSurvival) {
+        renderMandatoryChecklist();
+        renderCatalogFilters();
+        renderCatalog();
+        updateGradAudit();
+      }
+    }
+
+    function renderMandatoryChecklist() {
+      const el = document.getElementById('mandatory-checklist');
+      if (!deptConfig.mandatoryItems || !deptConfig.mandatoryItems.length) {
+        el.innerHTML = '<div class="text-[#9ca3af]">此系所未設定額外必修檢核項目</div>';
+        return;
+      }
+      el.innerHTML = deptConfig.mandatoryItems.map((item, idx) => `
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleMandatory(${idx}, this.checked)" class="rounded accent-[#5c7080]" />
+          <span>${item.label}</span>
+        </label>
+      `).join('');
+    }
+
+    function toggleMandatory(idx, checked) {
+      deptConfig.mandatoryItems[idx].checked = checked;
+      saveState();
+    }
+
+    function renderCatalogFilters() {
+      const el = document.getElementById('catalog-filter-btns');
+      const btns = [`<button onclick="setCatalogFilter('ALL')" data-filter="ALL" class="text-xs font-bold px-3 py-1.5 rounded-lg ${catalogFilter === 'ALL' ? 'bg-[#5c7080] text-white' : 'bg-[#f4f3ef] text-[#4b5563]'}">全部課程</button>`];
+      Object.entries(deptConfig.domains).forEach(([k, meta]) => {
+        const active = catalogFilter === k;
+        btns.push(`<button onclick="setCatalogFilter('${k}')" data-filter="${k}" class="text-xs ${active ? 'font-bold bg-[#5c7080] text-white' : 'font-medium bg-[#f4f3ef] text-[#4b5563]'} px-3 py-1.5 rounded-lg">${meta.name} (≥${meta.req})</button>`);
+      });
+      el.innerHTML = btns.join('');
+    }
+
+    function setCatalogFilter(filter) {
+      catalogFilter = filter;
+      renderCatalogFilters();
+      renderCatalog();
+    }
+
+    function toggleCatalogCourse(code) {
+      if (selectedCodes.has(code)) selectedCodes.delete(code);
+      else selectedCodes.add(code);
+      saveState();
+      renderCatalog();
+      updateGradAudit();
+    }
+
+    function renderCatalog() {
+      const q = (document.getElementById('course-search').value || '').trim().toLowerCase();
+      const grid = document.getElementById('catalog-grid');
+      const filtered = deptConfig.catalog.filter(c => {
+        const matchDomain = catalogFilter === 'ALL' || c.domains.includes(catalogFilter);
+        const matchQuery = !q || c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q);
+        return matchDomain && matchQuery;
+      });
+
+      grid.innerHTML = filtered.map(c => {
+        const checked = selectedCodes.has(c.code);
+        const tags = c.domains.map(d => {
+          const dName = deptConfig.domains[d]?.name || d;
+          return `<span class="text-[10px] px-1.5 py-0.5 rounded ${checked ? 'bg-white/20 text-white' : 'bg-[#e9ecef] text-[#495057]'}">${dName.slice(0, 4)}</span>`;
+        }).join('');
+        return `<button onclick="toggleCatalogCourse('${c.code}')"
+          class="text-left p-2.5 rounded-xl border transition flex items-center justify-between gap-2 ${checked ? 'course-pill-checked' : 'bg-[#fcfbf9] border-[#e6e4dd] hover:bg-[#f2efe9]'}">
+          <div class="min-w-0">
+            <div class="text-xs font-bold truncate">${checked ? '✓ ' : ''}${c.code} ${c.name}</div>
+            <div class="flex flex-wrap gap-1 mt-1">${tags}</div>
+          </div>
+          <span class="text-[10px] shrink-0 opacity-75">${c.credits || 3}學分</span>
+        </button>`;
+      }).join('');
+    }
+
+    function updateGradAudit() {
+      document.getElementById('dept-badge').textContent = deptConfig.deptName;
+      document.getElementById('current-dept-name').textContent = deptConfig.deptName;
+      document.getElementById('catalog-source-text').textContent = deptConfig.sourceText;
+
+      const reqCredits = deptConfig.totalCreditsReq || 36;
+      const reqCourses = deptConfig.totalCoursesReq || 8;
+      document.getElementById('grad-credits-label').textContent = `總學分進度（門檻 ${reqCredits} 學分）`;
+      document.getElementById('grad-credits-target').textContent = `/ ${reqCredits} 學分`;
+      document.getElementById('grad-courses-label').textContent = `專業課程總數（門檻 ${reqCourses} 科）`;
+      document.getElementById('grad-courses-target').textContent = `/ ${reqCourses} 科`;
+
+      const extraCredits = Math.max(0, Number(document.getElementById('grad-extra-credits').value) || 0);
+      const counts = {};
+      Object.keys(deptConfig.domains).forEach(k => counts[k] = 0);
+      let courseCount = 0;
+      let courseCredits = 0;
+
+      const map = new Map(deptConfig.catalog.map(c => [c.code, c]));
+      selectedCodes.forEach(code => {
+        const c = map.get(code);
+        if (!c) return;
+        courseCount++;
+        courseCredits += (c.credits || 3);
+        c.domains.forEach(d => { if (counts[d] !== undefined) counts[d]++; });
+      });
+
+      const totalCredits = courseCredits + extraCredits;
+      document.getElementById('grad-credits').textContent = totalCredits;
+      document.getElementById('grad-credits-bar').style.width = `${Math.min(100, (totalCredits / reqCredits) * 100)}%`;
+
+      document.getElementById('grad-course-count').textContent = courseCount;
+      document.getElementById('grad-course-bar').style.width = `${Math.min(100, (courseCount / reqCourses) * 100)}%`;
+
+      const passedDomains = [];
+      const domainKeys = Object.keys(deptConfig.domains);
+      let bestDomain = domainKeys[0] || '';
+      let bestRatio = -1;
+
+      document.getElementById('domain-progress-grid').innerHTML = Object.entries(deptConfig.domains).map(([k, meta]) => {
+        const cur = counts[k] || 0;
+        const ok = cur >= meta.req;
+        if (ok) passedDomains.push(meta.name);
+        const ratio = meta.req > 0 ? cur / meta.req : 1;
+        if (ratio > bestRatio) {
+          bestRatio = ratio;
+          bestDomain = k;
+        }
+        return `<div class="p-3 rounded-xl border ${ok ? 'bg-[#e6f4ea] border-[#b7dfc4]' : 'bg-[#f8f7f4] border-[#e6e4dd]'} space-y-1">
+          <div class="text-xs font-bold text-[#2f3640] truncate">${meta.name}</div>
+          <div class="text-lg font-black ${ok ? 'text-emerald-700' : 'text-[#5c7080]'}">${cur} <span class="text-xs font-normal text-[#6b7280]">/ ${meta.req} 科</span></div>
+          <div class="text-[10px] font-bold ${ok ? 'text-emerald-700' : 'text-[#8c9199]'}">${ok ? '✓ 已達標' : `差 ${meta.req - cur} 科`}</div>
+        </div>`;
+      }).join('');
+
+      const fieldStatusEl = document.getElementById('grad-field-status');
+      const fieldDetailEl = document.getElementById('grad-field-detail');
+      if (passedDomains.length > 0 && courseCount >= reqCourses) {
+        fieldStatusEl.textContent = '✓ 已符合專業門檻';
+        fieldStatusEl.className = 'text-sm font-bold text-emerald-700';
+        fieldDetailEl.textContent = `已達標：${passedDomains.join('、')}`;
+      } else if (passedDomains.length > 0) {
+        fieldStatusEl.textContent = '領域達標，缺總科數';
+        fieldStatusEl.className = 'text-sm font-bold text-amber-700';
+        fieldDetailEl.textContent = `尚缺 ${reqCourses - courseCount} 科專業課程`;
+      } else if (bestDomain) {
+        fieldStatusEl.textContent = '尚未達標';
+        fieldStatusEl.className = 'text-sm font-bold text-rose-700';
+        fieldDetailEl.textContent = `最接近：${deptConfig.domains[bestDomain].name}（差 ${Math.max(0, deptConfig.domains[bestDomain].req - (counts[bestDomain] || 0))} 科）`;
+      }
+
+      const creditGap = Math.max(0, reqCredits - totalCredits);
+      const recBadge = document.getElementById('rec-badge');
+      recBadge.textContent = creditGap > 0 ? `尚缺 ${creditGap} 學分` : `✓ 學分已滿 ${reqCredits}！`;
+      recBadge.className = `text-xs font-bold px-3 py-1 rounded-full ${creditGap > 0 ? 'badge-warn' : 'badge-safe'}`;
+
+      const targetMeta = deptConfig.domains[bestDomain];
+      const missingInTarget = targetMeta ? Math.max(0, targetMeta.req - (counts[bestDomain] || 0)) : 0;
+      const recSub = document.getElementById('rec-subtitle');
+      recSub.textContent = targetMeta && missingInTarget > 0
+        ? `建議優先補齊「${targetMeta.name}」領域（還差 ${missingInTarget} 科），以下優先推薦跨領域高CP值課程：`
+        : `領域門檻已達成！建議搭配研究方向再挑 ${Math.max(0, Math.ceil(creditGap / 3))} 門興趣課程補足 ${reqCredits} 學分：`;
+
+      const candidates = deptConfig.catalog.filter(c => !selectedCodes.has(c.code) && (!bestDomain || c.domains.includes(bestDomain)))
+        .sort((a, b) => b.domains.length - a.domains.length)
+        .slice(0, 6);
+
+      document.getElementById('rec-courses').innerHTML = candidates.length ? candidates.map(c =>
+        `<button onclick="toggleCatalogCourse('${c.code}')" class="text-xs px-3 py-1.5 rounded-xl bg-white border border-[#d1d5db] hover:border-[#5c7080] hover:bg-[#f2efe9] transition">
+          + <strong>${c.code}</strong> ${c.name}
+          ${c.domains.length > 1 ? `<span class="text-[10px] text-[#5c7080] font-bold ml-1">(跨${c.domains.length}領域)</span>` : ''}
+        </button>`
+      ).join('') : '<span class="text-xs text-[#8c9199]">已沒有未修的該領域課程囉！</span>';
+
+      saveState();
+    }
+
+    // ==================== SURVIVAL DASHBOARD LOGIC ====================
+    function daysUntil(dateStr) {
+      if (!dateStr) return null;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return Math.ceil((new Date(dateStr + 'T00:00:00') - today) / 86400000);
+    }
+
+    function formatCountdownBadge(days, label) {
+      if (days === null) return '';
+      if (days < 0) return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-200 text-gray-600">${label}已過期</span>`;
+      if (days === 0) return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full badge-danger">${label}就是今天！</span>`;
+      if (days <= 3) return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full badge-danger">${label}剩 ${days} 天</span>`;
+      if (days <= 7) return `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full badge-warn">${label}剩 ${days} 天</span>`;
+      return `<span class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-[#e9ecef] text-[#495057]">${label}剩 ${days} 天</span>`;
+    }
+
+    function setPersona(p) {
+      currentPersona = p;
+      const toxicBtn = document.getElementById('persona-toxic');
+      const warmBtn = document.getElementById('persona-warm');
+      toxicBtn.className = p === 'toxic' ? 'text-xs font-bold px-3 py-1.5 rounded-lg bg-white text-[#2f3640] shadow-sm transition' : 'text-xs font-medium px-3 py-1.5 rounded-lg text-[#6b7280] transition';
+      warmBtn.className = p === 'warm' ? 'text-xs font-bold px-3 py-1.5 rounded-lg bg-white text-[#2f3640] shadow-sm transition' : 'text-xs font-medium px-3 py-1.5 rounded-lg text-[#6b7280] transition';
+    }
+
+    function calcCourseStats(c) {
+      const earned = (c.quizS * c.quizW + c.hwS * c.hwW + c.midS * c.midW) / 100;
+      const totalWeight = c.quizW + c.hwW + c.midW + c.finalW;
+      const needed = c.finalW > 0 ? Math.ceil(((60 - earned) * 100) / c.finalW) : 0;
+      return { earned, totalWeight, needed };
+    }
+
+    function renderCourses() {
+      const container = document.getElementById('courses-container');
+      container.innerHTML = '';
+      courses.forEach((c, idx) => {
+        const { earned, totalWeight, needed } = calcCourseStats(c);
+        const rDays = daysUntil(c.reportDate);
+        const eDays = daysUntil(c.examDate);
+        let badgeClass = 'badge-safe', statusText = '穩過', barColor = 'bg-emerald-500';
+        let needDisplay = needed <= 0 ? '已及格 🎉' : `${needed} 分`;
+        if (needed > 100) { badgeClass = 'badge-danger'; statusText = '危急 / 重修風險'; barColor = 'bg-rose-500'; needDisplay = `${needed} 分 (超滿分)`; }
+        else if (needed >= 70) { badgeClass = 'badge-warn'; statusText = '危險邊緣'; barColor = 'bg-amber-500'; }
+        const weightWarn = totalWeight !== 100 ? `<span class="text-[11px] text-red-600">(權重 ${totalWeight}%)</span>` : '';
+        const el = document.createElement('div');
+        el.className = 'p-3.5 rounded-2xl bg-[#f8f7f4] border border-[#e6e4dd] space-y-2.5';
+        el.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <input type="text" value="${c.name}" onchange="updateCourse(${idx}, 'name', this.value)"
+                class="font-bold text-sm bg-transparent border-b border-transparent focus:border-[#5c7080] focus:outline-none w-28" />
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${badgeClass}">${statusText}</span>
+              ${formatCountdownBadge(rDays, '報告')}
+              ${formatCountdownBadge(eDays, '考試')}
+              ${weightWarn}
+            </div>
+            <button onclick="removeCourse(${idx})" class="text-xs text-[#9ca3af] hover:text-red-500">移除</button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div class="bg-white p-1.5 rounded-lg border border-[#e6e4dd]"><div class="text-[10px] text-[#6b7280] mb-0.5">小考 權重% / 分</div><div class="flex gap-1"><input type="number" value="${c.quizW}" oninput="updateCourse(${idx}, 'quizW', this.value)" class="w-1/2 px-1 py-0.5 border rounded"><input type="number" value="${c.quizS}" oninput="updateCourse(${idx}, 'quizS', this.value)" class="w-1/2 px-1 py-0.5 border rounded"></div></div>
+            <div class="bg-white p-1.5 rounded-lg border border-[#e6e4dd]"><div class="text-[10px] text-[#6b7280] mb-0.5">作業 權重% / 分</div><div class="flex gap-1"><input type="number" value="${c.hwW}" oninput="updateCourse(${idx}, 'hwW', this.value)" class="w-1/2 px-1 py-0.5 border rounded"><input type="number" value="${c.hwS}" oninput="updateCourse(${idx}, 'hwS', this.value)" class="w-1/2 px-1 py-0.5 border rounded"></div></div>
+            <div class="bg-white p-1.5 rounded-lg border border-[#e6e4dd]"><div class="text-[10px] text-[#6b7280] mb-0.5">期中 權重% / 分</div><div class="flex gap-1"><input type="number" value="${c.midW}" oninput="updateCourse(${idx}, 'midW', this.value)" class="w-1/2 px-1 py-0.5 border rounded"><input type="number" value="${c.midS}" oninput="updateCourse(${idx}, 'midS', this.value)" class="w-1/2 px-1 py-0.5 border rounded"></div></div>
+            <div class="bg-white p-1.5 rounded-lg border border-[#e6e4dd]"><div class="text-[10px] text-[#6b7280] mb-0.5">期末權重 %</div><input type="number" value="${c.finalW}" oninput="updateCourse(${idx}, 'finalW', this.value)" class="w-full px-1 py-0.5 border rounded"></div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <label class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-[#e6e4dd]"><span class="text-[#6b7280] shrink-0">📝 報告日期</span><input type="date" value="${c.reportDate || ''}" onchange="updateCourse(${idx}, 'reportDate', this.value)" class="text-xs bg-transparent focus:outline-none" /></label>
+            <label class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-[#e6e4dd]"><span class="text-[#6b7280] shrink-0">📖 考試日期</span><input type="date" value="${c.examDate || ''}" onchange="updateCourse(${idx}, 'examDate', this.value)" class="text-xs bg-transparent focus:outline-none" /></label>
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs text-[#4b5563]"><span>目前累積：<strong>${earned.toFixed(1)}</strong> / 60</span><span>期末最低需：<strong class="text-[#2f3640]">${needDisplay}</strong></span></div>
+            <div class="w-full h-1.5 bg-[#e5e3dc] rounded-full overflow-hidden"><div class="h-full ${barColor} transition-all duration-300" style="width: ${Math.min(100, Math.max(0, (earned / 60) * 100))}%"></div></div>
+          </div>`;
+        container.appendChild(el);
+      });
+    }
+
+    function getUpcomingDeadlines() {
+      const items = [];
+      courses.forEach(c => {
+        if (c.reportDate) { const d = daysUntil(c.reportDate); if (d !== null && d >= 0) items.push({ course: c.name, type: '報告', date: c.reportDate, days: d }); }
+        if (c.examDate) { const d = daysUntil(c.examDate); if (d !== null && d >= 0) items.push({ course: c.name, type: '考試', date: c.examDate, days: d }); }
+      });
+      return items.sort((a, b) => a.days - b.days);
+    }
+
+    function renderDeadlineList() {
+      const el = document.getElementById('deadline-list');
+      const items = getUpcomingDeadlines().slice(0, 4);
+      el.innerHTML = items.length ? items.map(i => `<div class="flex justify-between"><span>${i.type === '報告' ? '📝' : '📖'} ${i.course} ${i.type} (${i.date.slice(5)})</span><span class="${i.days <= 3 ? 'text-rose-600 font-bold' : i.days <= 7 ? 'text-amber-700 font-bold' : ''}">${i.days === 0 ? '今天！' : `剩 ${i.days} 天`}</span></div>`).join('') : '<div class="text-[#9ca3af]">目前無近期死線 🎉</div>';
+    }
+
+    function updateCourse(idx, field, val) {
+      courses[idx][field] = (field === 'name' || field === 'reportDate' || field === 'examDate') ? val : Math.max(0, Number(val) || 0);
+      updateAll();
+    }
+    function addCourse() { courses.push({ id: Date.now(), name: '新科目', quizW: 20, quizS: 70, hwW: 30, hwS: 80, midW: 20, midS: 65, finalW: 30, reportDate: '', examDate: '' }); updateAll(); }
+    function removeCourse(idx) { if (courses.length <= 1) return alert('至少保留一門課！'); courses.splice(idx, 1); updateAll(); }
+
+    function getBudgetData() {
+      const balance = Math.max(0, Number(document.getElementById('budget-balance').value) || 0);
+      const days = Math.max(1, Number(document.getElementById('budget-days').value) || 1);
+      const fixed = Math.max(0, Number(document.getElementById('budget-fixed').value) || 0);
+      const disposable = balance - fixed;
+      return { balance, days, fixed, disposable, daily: Math.floor(disposable / days) };
+    }
+
+    function simulateSpend(delta, label) {
+      const input = document.getElementById('budget-balance');
+      input.value = Math.max(0, (Number(input.value) || 0) + delta);
+      const box = document.getElementById('budget-box');
+      box.classList.remove('shake'); void box.offsetWidth;
+      if (delta < 0) box.classList.add('shake');
+      document.getElementById('sim-log').textContent = `剛模擬：${label} (${delta > 0 ? '+' : ''}${delta} 元)`;
+      updateAll();
+    }
+
+    function updateBudgetUI() {
+      const { disposable, daily } = getBudgetData();
+      document.getElementById('budget-disposable').textContent = `NT$ ${disposable.toLocaleString()}`;
+      document.getElementById('budget-daily').textContent = `NT$ ${daily.toLocaleString()}`;
+      const bar = document.getElementById('budget-bar');
+      bar.style.width = `${Math.min(100, Math.max(0, (daily / 450) * 100))}%`;
+      const s = document.getElementById('budget-status'), m = document.getElementById('budget-menu');
+      if (daily >= 350) { s.textContent = '財富小自由'; s.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full badge-safe shrink-0'; m.textContent = '🧋 便當加雞腿＋手搖 OK'; bar.className = 'h-full bg-emerald-500'; }
+      else if (daily >= 200) { s.textContent = '節制求生中'; s.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full badge-warn shrink-0'; m.textContent = '🍱 學餐自助餐＋白開水'; bar.className = 'h-full bg-amber-500'; }
+      else if (daily >= 80) { s.textContent = '吃土警戒'; s.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full badge-danger shrink-0'; m.textContent = '🍙 超商友善時光獵人'; bar.className = 'h-full bg-rose-500'; }
+      else { s.textContent = '光合作用吧'; s.className = 'text-[11px] font-bold px-2.5 py-0.5 rounded-full badge-danger shrink-0'; m.textContent = '🍞 白吐司配開水'; bar.className = 'h-full bg-rose-700'; }
+    }
+
+    function getWorstCourse() {
+      let worst = null, maxNeed = -999;
+      courses.forEach(c => { const { earned, needed } = calcCourseStats(c); if (needed > maxNeed) { maxNeed = needed; worst = { name: c.name, needed, earned: earned.toFixed(1) }; } });
+      return worst;
+    }
+
+    function updateSurvivalTitle() {
+      const worst = getWorstCourse(), { daily } = getBudgetData(), nd = getUpcomingDeadlines()[0];
+      const t = document.getElementById('survival-title'), s = document.getElementById('survival-subtitle');
+      const gBad = worst.needed > 80, mBad = daily < 180;
+      const dTxt = nd ? `最近死線：${nd.course}${nd.type}（剩 ${nd.days} 天）` : '';
+      if (!gBad && !mBad) { t.textContent = '🏆 稱號：期末優雅生存者'; t.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full badge-safe'; s.textContent = `成績與錢包都在安全區！${dTxt}`; }
+      else if (gBad && mBad) { t.textContent = '💀 稱號：成績與錢包雙雙著火'; t.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full badge-danger'; s.textContent = `頭號危機「${worst.name}」，一天剩 NT$ ${daily}。${dTxt}`; }
+      else if (gBad) { t.textContent = '🔥 稱號：錢包沒事但學分危急'; t.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full badge-warn'; s.textContent = `「${worst.name}」需 ${worst.needed} 分！${dTxt}`; }
+      else { t.textContent = '🪙 稱號：學霸級吃土戰士'; t.className = 'text-xs font-bold px-2.5 py-0.5 rounded-full badge-warn'; s.textContent = `每天只剩 NT$ ${daily}，別點外送。${dTxt}`; }
+    }
+
+    function updateAll() { renderCourses(); updateBudgetUI(); renderDeadlineList(); updateSurvivalTitle(); saveState(); }
+    function fillPrompt(text) { document.getElementById('user-situation').value = text; }
+    function toggleApiModal() { document.getElementById('api-modal').classList.toggle('hidden'); }
+    function saveApiKey() { geminiApiKey = document.getElementById('api-key-input').value.trim(); document.getElementById('api-status-text').textContent = geminiApiKey ? '已連線' : '模擬模式'; toggleApiModal(); }
+    function resetDemoData() {
+      courses = getDefaultCourses();
+      document.getElementById('budget-balance').value = 6500;
+      document.getElementById('budget-days').value = 14;
+      document.getElementById('budget-fixed').value = 1800;
+      document.getElementById('sim-log').textContent = '';
+      updateAll();
+    }
+
+    async function askAICoach() {
+      const btn = document.getElementById('btn-ask-ai');
+      const situation = document.getElementById('user-situation').value.trim() || '幫我看看我還有沒有救';
+      const budget = getBudgetData(), worst = getWorstCourse(), nearest = getUpcomingDeadlines()[0], isToxic = currentPersona === 'toxic';
+      btn.disabled = true; btn.textContent = '診斷中...';
+      let resultJson = null;
+
+      if (geminiApiKey) {
+        try {
+          const courseSummary = courses.map(c => { const { earned, needed } = calcCourseStats(c); return `${c.name}:${earned.toFixed(1)}分,需${needed}分`; }).join('; ');
+          const tone = isToxic ? '毒舌但真心幫忙的資深學長姊' : '溫暖務實的系上教授';
+          const sys = `你是一位${tone}。只回傳合法JSON：{"priority_course":"","summary":"","budget_advice":"","action_plan":["","",""]}`;
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${geminiApiKey}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: `${sys}\n成績:${courseSummary}; 日預算:${budget.daily}; 問題:${situation}` }] }] })
+          });
+          const data = await res.json();
+          resultJson = JSON.parse(data.candidates[0].content.parts[0].text.replace(/```json|```/g, '').trim());
+        } catch (e) { alert('API 連線失敗，自動切換為模擬引擎。'); }
+      }
+
+      if (!resultJson) {
+        const dNote = nearest ? `而且「${nearest.course}${nearest.type}」只剩 ${nearest.days} 天，` : '';
+        resultJson = isToxic ? {
+          priority_course: `${worst.name}（需 ${worst.needed} 分）`,
+          summary: `先別管「${situation.slice(0, 14)}」了，${dNote}你的「${worst.name}」目前只累積 ${worst.earned} 分，想準時畢業就快去念書。`,
+          budget_advice: budget.daily < 180 ? `每天剩 NT$ ${budget.daily} 還想花錢？鎖定超商友善時光，飲料改喝飲水機。` : `日預算 NT$ ${budget.daily} 算正常，別因為壓力大報復性點外送。`,
+          action_plan: [nearest ? `先把倒數 ${nearest.days} 天的「${nearest.course}${nearest.type}」收尾。` : `今晚把「${worst.name}」考古題寫完一遍。`, `未來 ${budget.days} 天每天鎖死在 NT$ ${budget.daily} 內。`, `到「畢業審查」分頁確認下學期選課，少走冤枉路。`]
+        } : {
+          priority_course: `${worst.name}（需 ${worst.needed} 分）`,
+          summary: `別太緊張，目前最需要多花心力的是「${worst.name}」（累積 ${worst.earned} 分）。${dNote}一步一步來就來得及。`,
+          budget_advice: budget.daily < 180 ? `未來 ${budget.days} 天日預算約 NT$ ${budget.daily}，建議多利用學餐並記得吃飽。` : `你的日預算還有 NT$ ${budget.daily}，規劃得不錯，偶爾買點小點心犒賞自己吧。`,
+          action_plan: [nearest ? `優先推進「${nearest.course}${nearest.type}」（${nearest.date}）。` : `把「${worst.name}」不熟的章節整理出來。`, `維持每日餐費在 NT$ ${budget.daily} 上下。`, `記得留足夠睡眠，考場上頭腦清醒最重要。`]
+        };
+      }
+
+      document.getElementById('res-persona-label').textContent = isToxic ? '🔥 毒舌學長姊的診斷' : '☕ 溫暖系教授的建議';
+      document.getElementById('res-priority').textContent = `頭號關注：${resultJson.priority_course}`;
+      document.getElementById('res-summary').textContent = resultJson.summary;
+      document.getElementById('res-budget').textContent = resultJson.budget_advice;
+      document.getElementById('res-actions').innerHTML = resultJson.action_plan.map(i => `<li>${i}</li>`).join('');
+      document.getElementById('res-json').textContent = JSON.stringify(resultJson, null, 2);
+      document.getElementById('ai-response-area').classList.remove('hidden');
+      btn.disabled = false; btn.textContent = '開診！給我建議';
+    }
+
+    // Init
+    loadState();
+    updateAll();
+    renderMandatoryChecklist();
+    renderCatalogFilters();
+    renderCatalog();
+    updateGradAudit();
+  </script>
+</body>
+</html>
